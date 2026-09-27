@@ -3,9 +3,13 @@ import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../theme/glass.dart';
+import 'app_shell.dart';
 
 class SidebarNav extends StatelessWidget {
-  const SidebarNav({super.key});
+  final AppSection currentSection;
+  final ValueChanged<AppSection> onSectionChanged;
+
+  const SidebarNav({super.key, required this.currentSection, required this.onSectionChanged});
 
   @override
   Widget build(BuildContext context) {
@@ -34,11 +38,13 @@ class SidebarNav extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpacing.xxxl),
-          _navActive('PROYECTOS', Icons.dashboard_outlined),
+          _navItem('PROYECTOS', Icons.dashboard_outlined, selected: currentSection == AppSection.proyectos, onTap: () => onSectionChanged(AppSection.proyectos)),
+          const SizedBox(height: AppSpacing.xs),
+          _navItem('BLOG', Icons.article_outlined, selected: currentSection == AppSection.blog, onTap: () => onSectionChanged(AppSection.blog)),
+          const SizedBox(height: AppSpacing.xs),
+          _navItem('COTIZACIONES', Icons.request_quote_outlined, selected: currentSection == AppSection.cotizaciones, onTap: () => onSectionChanged(AppSection.cotizaciones)),
           const SizedBox(height: AppSpacing.xs),
           _navDisabled('CLIENTES', Icons.people_outline),
-          const SizedBox(height: AppSpacing.xs),
-          _navDisabled('PAGOS', Icons.credit_card_outlined),
           const SizedBox(height: AppSpacing.xs),
           _navDisabled('REPORTES', Icons.bar_chart_outlined),
           const Spacer(),
@@ -53,7 +59,7 @@ class SidebarNav extends StatelessWidget {
                 Text('// ROADMAP', style: AppTypography.mono(fontSize: 9, color: AppColors.neonRed, letterSpacing: 1)),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'Clientes, pagos y reportes llegan en próximas fases.',
+                  'Clientes y reportes llegan en próximas fases.',
                   style: AppTypography.sans(fontSize: 11, color: AppColors.textSecondary),
                 ),
               ],
@@ -64,20 +70,23 @@ class SidebarNav extends StatelessWidget {
     );
   }
 
-  Widget _navActive(String label, IconData icon) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-      decoration: const BoxDecoration(
-        color: Color(0x1FFF2340),
-        border: Border(left: BorderSide(color: AppColors.neonRed, width: 3)),
-      ),
-      child: Row(
-        children: [
-          Icon(icon, size: 15, color: AppColors.neonRed),
-          const SizedBox(width: AppSpacing.sm),
-          Text(label, style: AppTypography.mono(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.neonRed, letterSpacing: 1)),
-        ],
+  Widget _navItem(String label, IconData icon, {required bool selected, required VoidCallback onTap}) {
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+        decoration: BoxDecoration(
+          color: selected ? const Color(0x1FFF2340) : Colors.transparent,
+          border: Border(left: BorderSide(color: selected ? AppColors.neonRed : Colors.transparent, width: 3)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 15, color: selected ? AppColors.neonRed : AppColors.textSecondary),
+            const SizedBox(width: AppSpacing.sm),
+            Text(label, style: AppTypography.mono(fontSize: 12, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? AppColors.neonRed : AppColors.textSecondary, letterSpacing: 1)),
+          ],
+        ),
       ),
     );
   }

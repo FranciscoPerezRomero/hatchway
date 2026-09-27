@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
+import '../models/post.dart';
 import '../models/project.dart';
+import '../models/quote.dart';
+import '../screens/blog_screen.dart';
 import '../screens/dashboard_screen.dart';
+import '../screens/post_detail_screen.dart';
 import '../screens/project_detail_screen.dart';
+import '../screens/quote_detail_screen.dart';
+import '../screens/quotes_screen.dart';
 import 'sidebar_nav.dart';
 
-/// Shell persistente: el sidebar nunca se desmonta al entrar/salir del
-/// detalle de un proyecto — solo el panel derecho cambia entre la galería
-/// y la vista de detalle, tal como se definió en los wireframes.
+enum AppSection { proyectos, blog, cotizaciones }
+
+/// Shell persistente: el sidebar nunca se desmonta al navegar — solo el
+/// panel derecho cambia entre secciones (Proyectos/Blog/Cotizaciones) y,
+/// dentro de cada una, entre su galería y su vista de detalle.
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
 
@@ -15,21 +23,90 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
-  bool _showingDetail = false;
+  AppSection _section = AppSection.proyectos;
+
+  bool _showingProjectDetail = false;
   Project? _detailProject;
 
-  void _openDetail(Project? project) {
+  bool _showingPostDetail = false;
+  Post? _detailPost;
+
+  bool _showingQuoteDetail = false;
+  Quote? _detailQuote;
+
+  void _changeSection(AppSection section) {
+    setState(() => _section = section);
+  }
+
+  void _openProjectDetail(Project? project) {
     setState(() {
       _detailProject = project;
-      _showingDetail = true;
+      _showingProjectDetail = true;
     });
   }
 
-  void _closeDetail() {
+  void _closeProjectDetail() {
     setState(() {
-      _showingDetail = false;
+      _showingProjectDetail = false;
       _detailProject = null;
     });
+  }
+
+  void _openPostDetail(Post? post) {
+    setState(() {
+      _detailPost = post;
+      _showingPostDetail = true;
+    });
+  }
+
+  void _closePostDetail() {
+    setState(() {
+      _showingPostDetail = false;
+      _detailPost = null;
+    });
+  }
+
+  void _openQuoteDetail(Quote? quote) {
+    setState(() {
+      _detailQuote = quote;
+      _showingQuoteDetail = true;
+    });
+  }
+
+  void _closeQuoteDetail() {
+    setState(() {
+      _showingQuoteDetail = false;
+      _detailQuote = null;
+    });
+  }
+
+  /// Al convertir una cotización, saltamos directo a Proyectos con el
+  /// proyecto recién creado abierto.
+  void _onQuoteConverted(Project project) {
+    setState(() {
+      _section = AppSection.proyectos;
+      _showingQuoteDetail = false;
+      _detailQuote = null;
+      _detailProject = project;
+      _showingProjectDetail = true;
+    });
+  }
+
+  Widget _buildContent() {
+    switch (_section) {
+      case AppSection.proyectos:
+        return _showingProjectDetail
+            ? ProjectDetailScreen(initial: _detailProject, onBack: _closeProjectDetail)
+            : DashboardScreen(onOpenProject: _openProjectDetail);
+      case AppSection.blog:
+        return _showingPostDetail
+            ? PostDetailScreen(initial: _detailPost, onBack: _closePostDetail)
+            : BlogScreen(onOpenPost: _openPostDetail);
+      case AppSection.cotizaciones:
+        return _showingQuoteDetail
+            ? QuoteDetailScreen(initial: _detailQuote, onBack: _closeQuoteDetail, onConverted: _onQuoteConverted)
+            : QuotesScreen(onOpenQuote: _openQuoteDetail);
+    }
   }
 
   @override
@@ -37,12 +114,8 @@ class _AppShellState extends State<AppShell> {
     return Scaffold(
       body: Row(
         children: [
-          const SidebarNav(),
-          Expanded(
-            child: _showingDetail
-                ? ProjectDetailScreen(initial: _detailProject, onBack: _closeDetail)
-                : DashboardScreen(onOpenProject: _openDetail),
-          ),
+          SidebarNav(currentSection: _section, onSectionChanged: _changeSection),
+          Expanded(child: _buildContent()),
         ],
       ),
     );

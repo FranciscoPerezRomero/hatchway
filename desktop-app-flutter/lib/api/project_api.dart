@@ -5,15 +5,19 @@ class ProjectApi {
   final Dio _dio;
   ProjectApi(this._dio);
 
+  // Nota: la barra final importa — el backend define estas rutas como "/"
+  // bajo el prefix /api/projects. Sin ella, FastAPI responde 307 y Dio no
+  // sigue automáticamente la redirección en peticiones POST (el body se
+  // pierde), lo que se ve como un fallo silencioso al crear/listar.
   Future<List<Project>> getProjects() async {
-    final res = await _dio.get('/api/projects');
+    final res = await _dio.get('/api/projects/');
     return (res.data as List)
         .map((e) => Project.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
   Future<Project> createProject(Map<String, dynamic> data) async {
-    final res = await _dio.post('/api/projects', data: data);
+    final res = await _dio.post('/api/projects/', data: data);
     return Project.fromJson(res.data as Map<String, dynamic>);
   }
 

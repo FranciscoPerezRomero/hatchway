@@ -9,11 +9,17 @@ from app.models.project import Base
 from app.models.post import Post  # noqa: F401 — registra Post en Base.metadata para autogenerate
 from app.models.price_catalog_item import PriceCatalogItem  # noqa: F401
 from app.models.quote import Quote  # noqa: F401
+from app.core.config import settings
 
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
+
+# *Usa siempre el DATABASE_URL real de .env (misma fuente que la app en
+# producción) en vez del valor de ejemplo hardcodeado en alembic.ini —
+# evita que ambos se desincronicen.
+config.set_main_option("sqlalchemy.url", settings.database_url)
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

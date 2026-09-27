@@ -12,6 +12,8 @@ class QuoteLineItem(BaseModel):
     recurring_price: Optional[float] = None
     recurring_label: Optional[str] = None
     quantity: int = 1
+    includes: list[str] = []
+    excludes: list[str] = []
 
 
 class QuoteBase(BaseModel):

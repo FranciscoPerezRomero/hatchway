@@ -14,6 +14,14 @@ class PriceCatalogItemBase(BaseModel):
     recurring_price_max: Optional[float] = None
     recurring_label: Optional[str] = None
 
+    includes: list[str] = []
+    excludes: list[str] = []
+
+    is_quantity_based: bool = False
+    min_quantity: Optional[int] = None
+    max_quantity: Optional[int] = None
+    quantity_unit: Optional[str] = None
+
     is_recommended: bool = False
     is_active: bool = True
     order: int = 0
