@@ -9,6 +9,8 @@ from app.models.project import Base
 from app.models.post import Post  # noqa: F401 — registra Post en Base.metadata para autogenerate
 from app.models.price_catalog_item import PriceCatalogItem  # noqa: F401
 from app.models.quote import Quote  # noqa: F401
+from app.models.client import Client  # noqa: F401
+from app.models.payment import Payment  # noqa: F401
 from app.core.config import settings
 
 

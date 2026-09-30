@@ -5,6 +5,8 @@ from app.routers import images
 from app.routers import posts
 from app.routers import price_catalog
 from app.routers import quotes
+from app.routers import clients
+from app.routers import payments
 
 
 # *Instancia de FastAPI
@@ -25,6 +27,8 @@ app.include_router(images.router)
 app.include_router(posts.router)
 app.include_router(price_catalog.router)
 app.include_router(quotes.router)
+app.include_router(clients.router)
+app.include_router(payments.router)
 
 # *Endpoint root
 @app.get("/")

@@ -2,11 +2,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../api/project_api.dart';
-import '../models/client_info.dart';
+import '../models/client.dart';
 import '../models/feature.dart';
-import '../models/payment_record.dart';
 import '../models/project.dart';
 import '../models/tech_category.dart';
+import '../state/client_store.dart';
+import '../state/payment_store.dart';
 import '../state/project_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
@@ -27,8 +28,9 @@ import '../widgets/project_form/tech_category_editor.dart';
 class ProjectDetailScreen extends StatefulWidget {
   final Project? initial;
   final VoidCallback onBack;
+  final ValueChanged<Client> onOpenClient;
 
-  const ProjectDetailScreen({super.key, this.initial, required this.onBack});
+  const ProjectDetailScreen({super.key, this.initial, required this.onBack, required this.onOpenClient});
 
   @override
   State<ProjectDetailScreen> createState() => _ProjectDetailScreenState();
@@ -80,6 +82,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
           .map((t) => TechCategory(category: t.category, technologies: [...t.technologies]))
           .toList() ??
       [];
+  late List<Requirement> _requirements = widget.initial?.requirements
+          .map((r) => Requirement(text: r.text, done: r.done))
+          .toList() ??
+      [];
 
   String? _heroImageUrl;
   String? _cardThumbnailUrl;
@@ -89,15 +95,8 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
   String? _mainScreenshotFilePath;
   final List<String> _newScreenshotPaths = [];
 
-  // ── Cliente / Pagos — concepto local, no viaja al backend ──
-  final ClientInfo _clientInfo = ClientInfo();
-  late final _clientName = TextEditingController();
-  late final _clientCompany = TextEditingController();
-  late final _clientEmail = TextEditingController();
-  late final _clientPhone = TextEditingController();
-  final PaymentInfo _paymentInfo = PaymentInfo();
-  late final _totalCost = TextEditingController();
-  late final _monthlyPayment = TextEditingController();
+  // ── Cliente vinculado (real, Client) — Pagos vive en PaymentStore ──
+  late int? _clientId = widget.initial?.clientId;
 
   @override
   void initState() {
@@ -108,6 +107,10 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
     _cardThumbnailUrl = widget.initial?.cardThumbnailUrl;
     _mainScreenshotUrl = widget.initial?.mainScreenshotUrl;
     _title.addListener(_onTitleChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<ClientStore>().fetchClients();
+      context.read<PaymentStore>().fetchPayments();
+    });
   }
 
   void _onTitleChanged() {
@@ -121,8 +124,7 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
       _title, _slug, _tagline, _ctaPrimaryLabel, _ctaPrimaryUrl, _ctaSecondaryLabel,
       _ctaSecondaryUrl, _repositoryUrl, _role, _client, _duration, _teamSize,
       _challenge1, _challenge2, _cardShortDescription, _seoTitle, _seoDescription,
-      _order, _year, _clientName, _clientCompany, _clientEmail, _clientPhone,
-      _totalCost, _monthlyPayment,
+      _order, _year,
     ]) {
       c.dispose();
     }
@@ -165,9 +167,11 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
       client: _emptyToNull(_client.text),
       duration: _emptyToNull(_duration.text),
       teamSize: _emptyToNull(_teamSize.text),
+      clientId: _clientId,
       challengeParagraph1: _emptyToNull(_challenge1.text),
       challengeParagraph2: _emptyToNull(_challenge2.text),
       keyChallenges: _keyChallenges,
+      requirements: _requirements,
       techStack: _techStack,
       features: _features,
       metrics: _metrics,
@@ -644,86 +648,88 @@ class _ProjectDetailScreenState extends State<ProjectDetailScreen> with SingleTi
     );
   }
 
-  // ── Tab: Cliente (concepto local) ──
+  // ── Tab: Cliente (vinculado, real) ──
   Widget _buildClienteTab() {
-    return Column(
+    final clients = context.watch<ClientStore>().clients;
+    final selected = _clientId == null ? null : context.read<ClientStore>().byId(_clientId);
+    return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _conceptNotice('CONCEPTO — esta información se guarda solo mientras el proyecto está abierto. Aún no hay tabla de clientes en el servidor.'),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: _section('DATOS DEL CLIENTE', Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _field('Nombre', TextFormField(controller: _clientName, style: AppTypography.sans(fontSize: 13), onChanged: (v) => _clientInfo.name = v)),
-                  _field('Empresa', TextFormField(controller: _clientCompany, style: AppTypography.sans(fontSize: 13), onChanged: (v) => _clientInfo.company = v)),
-                  Row(
+        Expanded(
+          child: _section('CLIENTE VINCULADO', Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _field('Cliente', DropdownButtonFormField<int?>(
+                value: _clientId,
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('— Sin vincular —')),
+                  for (final c in clients) DropdownMenuItem<int?>(value: c.id, child: Text(c.name)),
+                ],
+                onChanged: (v) => setState(() => _clientId = v),
+                style: AppTypography.sans(fontSize: 13, color: AppColors.textPrimary),
+                dropdownColor: AppColors.surfaceBlockAlt,
+              )),
+              if (selected != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(color: AppColors.surfaceBlockAlt, border: Border.all(color: AppColors.borderDim, width: 1)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _field('Email', TextFormField(controller: _clientEmail, style: AppTypography.sans(fontSize: 13), onChanged: (v) => _clientInfo.email = v))),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(child: _field('Teléfono', TextFormField(controller: _clientPhone, style: AppTypography.sans(fontSize: 13), onChanged: (v) => _clientInfo.phone = v))),
+                      if (selected.company != null && selected.company!.isNotEmpty) Text(selected.company!, style: AppTypography.mono(fontSize: 11, color: AppColors.textSecondary)),
+                      if (selected.email != null && selected.email!.isNotEmpty) Text(selected.email!, style: AppTypography.sans(fontSize: 12, color: AppColors.textSecondary)),
+                      if (selected.phone != null && selected.phone!.isNotEmpty) Text(selected.phone!, style: AppTypography.sans(fontSize: 12, color: AppColors.textSecondary)),
+                      const SizedBox(height: AppSpacing.sm),
+                      InkWell(
+                        onTap: () => widget.onOpenClient(selected),
+                        child: Text('VER CLIENTE ▸', style: AppTypography.mono(fontSize: 11, color: AppColors.neonRed)),
+                      ),
                     ],
                   ),
-                ],
-              )),
-            ),
-            const SizedBox(width: AppSpacing.xxl),
-            Expanded(
-              child: _section('LISTA DE REQUERIMIENTOS', RequirementsList(
-                items: _clientInfo.requirements,
-                onChanged: (v) => setState(() => _clientInfo.requirements = v),
-              )),
-            ),
-          ],
+                ),
+              ],
+            ],
+          )),
+        ),
+        const SizedBox(width: AppSpacing.xxl),
+        Expanded(
+          child: _section('LISTA DE REQUERIMIENTOS', RequirementsList(
+            items: _requirements,
+            onChanged: (v) => setState(() => _requirements = v),
+          )),
         ),
       ],
     );
   }
 
-  // ── Tab: Pagos (concepto local) ──
+  // ── Tab: Pagos (reales, ligados a este proyecto) ──
   Widget _buildPagosTab() {
+    if (widget.initial?.id == null) {
+      return Text('// guarda el proyecto para poder registrar pagos', style: AppTypography.mono(fontSize: 12, color: AppColors.textMuted));
+    }
+    if (_clientId == null) {
+      return _conceptNotice('Vincula un cliente en la pestaña CLIENTE antes de registrar pagos — todo pago pertenece a un cliente.');
+    }
+    final projectId = widget.initial!.id!;
+    final payments = context.watch<PaymentStore>().forProject(projectId);
+    final paid = payments.where((p) => p.status == 'pagado').fold(0.0, (sum, p) => sum + p.amount);
+    final pending = payments.where((p) => p.status == 'pendiente').fold(0.0, (sum, p) => sum + p.amount);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _conceptNotice('CONCEPTO — vista previa de cómo se vería el control de pagos. Aún no se guarda en el servidor.'),
         Row(
           children: [
-            Expanded(child: _metricCard('COSTO TOTAL', _totalCost.text.isEmpty ? '—' : _totalCost.text, AppColors.neonRed)),
+            Expanded(child: _metricCard('PAGADO', paid == 0 ? '—' : '\$${paid.toStringAsFixed(0)}', AppColors.neonGreen)),
             const SizedBox(width: AppSpacing.lg),
-            Expanded(child: _metricCard('PAGADO', _paymentInfo.paidTotal == 0 ? '—' : '\$${_paymentInfo.paidTotal.toStringAsFixed(0)}', AppColors.neonGreen)),
-            const SizedBox(width: AppSpacing.lg),
-            Expanded(child: _metricCard('RESTANTE', _paymentInfo.remaining == 0 ? '—' : '\$${_paymentInfo.remaining.toStringAsFixed(0)}', AppColors.neonAmber)),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.xxl),
-        Row(
-          children: [
-            Expanded(
-              child: _field('Costo total del proyecto', TextFormField(
-                controller: _totalCost,
-                style: AppTypography.sans(fontSize: 13),
-                decoration: const InputDecoration(hintText: r'$0.00'),
-                onChanged: (v) => setState(() => _paymentInfo.totalCost = v),
-              )),
-            ),
-            const SizedBox(width: AppSpacing.md),
-            Expanded(
-              child: _field('Pago mensual', TextFormField(
-                controller: _monthlyPayment,
-                style: AppTypography.sans(fontSize: 13),
-                decoration: const InputDecoration(hintText: r'$0.00'),
-                onChanged: (v) => _paymentInfo.monthlyPayment = v,
-              )),
-            ),
+            Expanded(child: _metricCard('PENDIENTE', pending == 0 ? '—' : '\$${pending.toStringAsFixed(0)}', AppColors.neonAmber)),
           ],
         ),
         const SizedBox(height: AppSpacing.xl),
-        _section('REGISTRO DE PAGOS', PaymentsTable(
-          entries: _paymentInfo.entries,
-          onChanged: (v) => setState(() => _paymentInfo.entries = v),
-        )),
+        _section('REGISTRO DE PAGOS', PaymentsTable(payments: payments, clientId: _clientId!, projectId: projectId)),
       ],
     );
   }

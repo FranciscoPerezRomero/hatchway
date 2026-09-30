@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../models/client_info.dart';
+import '../../models/project.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';

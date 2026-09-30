@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
-import '../theme/glass.dart';
 import 'app_shell.dart';
 
 class SidebarNav extends StatelessWidget {
@@ -44,27 +43,10 @@ class SidebarNav extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           _navItem('COTIZACIONES', Icons.request_quote_outlined, selected: currentSection == AppSection.cotizaciones, onTap: () => onSectionChanged(AppSection.cotizaciones)),
           const SizedBox(height: AppSpacing.xs),
-          _navDisabled('CLIENTES', Icons.people_outline),
+          _navItem('CLIENTES', Icons.people_outline, selected: currentSection == AppSection.clientes, onTap: () => onSectionChanged(AppSection.clientes)),
           const SizedBox(height: AppSpacing.xs),
-          _navDisabled('REPORTES', Icons.bar_chart_outlined),
+          _navItem('REPORTES', Icons.bar_chart_outlined, selected: currentSection == AppSection.reportes, onTap: () => onSectionChanged(AppSection.reportes)),
           const Spacer(),
-          GlassSurface(
-            blurSigma: 12,
-            borderColor: AppColors.borderDim,
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text('// ROADMAP', style: AppTypography.mono(fontSize: 9, color: AppColors.neonRed, letterSpacing: 1)),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Clientes y reportes llegan en próximas fases.',
-                  style: AppTypography.sans(fontSize: 11, color: AppColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
         ],
       ),
     );
@@ -87,24 +69,6 @@ class SidebarNav extends StatelessWidget {
             Text(label, style: AppTypography.mono(fontSize: 12, fontWeight: selected ? FontWeight.w700 : FontWeight.w500, color: selected ? AppColors.neonRed : AppColors.textSecondary, letterSpacing: 1)),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _navDisabled(String label, IconData icon) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
-      child: Row(
-        children: [
-          const SizedBox(width: 3),
-          const SizedBox(width: AppSpacing.sm - 3),
-          Icon(icon, size: 15, color: AppColors.textMuted),
-          const SizedBox(width: AppSpacing.sm),
-          Text(label, style: AppTypography.mono(fontSize: 12, color: AppColors.textMuted, letterSpacing: 1)),
-          const Spacer(),
-          Text('PRONTO', style: AppTypography.mono(fontSize: 8, color: AppColors.textMuted)),
-        ],
       ),
     );
   }

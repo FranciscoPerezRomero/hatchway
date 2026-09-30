@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, Enum
+from sqlalchemy import Column, Integer, String, Text, Boolean, DateTime, Enum, ForeignKey
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from datetime import datetime, timezone
 from app.database import Base
@@ -46,10 +46,18 @@ class Project(Base):
     duration = Column(String, nullable=True)
     team_size = Column(String, nullable=True)
 
+    # *Vínculo opcional a un Client real (módulo Clientes) — independiente
+    # del campo `client` de texto libre de arriba, que sigue usándose para
+    # la tarjeta del portafolio.
+    client_id = Column(Integer, ForeignKey("clients.id", ondelete="SET NULL"), nullable=True)
+
     # ── About / The Challenge ─────────────────────────────
     challenge_paragraph_1 = Column(Text, nullable=True)
     challenge_paragraph_2 = Column(Text, nullable=True)
     key_challenges = Column(ARRAY(String), nullable=True, default=list)
+
+    # ── Requerimientos del cliente para este proyecto [{text, done}] ──────
+    requirements = Column(JSONB, nullable=False, default=list)
 
     # ── Tech Stack [{category, technologies}] ─────────────
     tech_stack = Column(JSONB, nullable=False, default=list)

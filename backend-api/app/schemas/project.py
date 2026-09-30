@@ -28,6 +28,12 @@ class AdjacentResponse(BaseModel):
     next: Optional[AdjacentProject] = None
 
 
+class RequirementItem(BaseModel):
+    """Un punto de la checklist de requerimientos del cliente para el proyecto."""
+    text: str
+    done: bool = False
+
+
 # ── Esquema base ──────────────────────────────────────────
 
 class ProjectBase(BaseModel):
@@ -56,11 +62,13 @@ class ProjectBase(BaseModel):
     client: Optional[str] = None
     duration: Optional[str] = None
     team_size: Optional[str] = None
+    client_id: Optional[int] = None
 
     # ── About / Challenge
     challenge_paragraph_1: Optional[str] = None
     challenge_paragraph_2: Optional[str] = None
     key_challenges: list[str] = []
+    requirements: list[RequirementItem] = []
 
     # ── Tech Stack y Features
     tech_stack: list[TechCategory] = []

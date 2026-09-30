@@ -4,7 +4,7 @@
 ; desde desktop-app-flutter/, para que build\windows\x64\runner\Release exista.
 
 #define MyAppName "Hatchway"
-#define MyAppVersion "1.4.0"
+#define MyAppVersion "1.5.0"
 #define MyAppPublisher "Plicdreft"
 #define MyAppExeName "hatchway_desktop.exe"
 #define SourceDir "..\build\windows\x64\runner\Release"

@@ -1,6 +1,20 @@
 import 'feature.dart';
 import 'tech_category.dart';
 
+/// Un punto de la checklist de requerimientos del cliente para el proyecto.
+class Requirement {
+  String text;
+  bool done;
+  Requirement({required this.text, this.done = false});
+
+  factory Requirement.fromJson(Map<String, dynamic> j) => Requirement(
+        text: j['text'] as String? ?? '',
+        done: j['done'] as bool? ?? false,
+      );
+
+  Map<String, dynamic> toJson() => {'text': text, 'done': done};
+}
+
 /// Tipos de proyecto soportados por el backend.
 const List<String> kProjectTypes = ['web_app', 'mobile_app', 'api', 'library', 'tool'];
 
@@ -36,11 +50,13 @@ class Project {
   String? client;
   String? duration;
   String? teamSize;
+  int? clientId;
 
   // Contenido
   String? challengeParagraph1;
   String? challengeParagraph2;
   List<String> keyChallenges;
+  List<Requirement> requirements;
 
   // Tech stack y features
   List<TechCategory> techStack;
@@ -85,9 +101,11 @@ class Project {
     this.client,
     this.duration,
     this.teamSize,
+    this.clientId,
     this.challengeParagraph1,
     this.challengeParagraph2,
     List<String>? keyChallenges,
+    List<Requirement>? requirements,
     List<TechCategory>? techStack,
     List<Feature>? features,
     List<String>? metrics,
@@ -99,6 +117,7 @@ class Project {
     this.seoTitle,
     this.seoDescription,
   })  : keyChallenges = keyChallenges ?? [],
+        requirements = requirements ?? [],
         techStack = techStack ?? [],
         features = features ?? [],
         metrics = metrics ?? [],
@@ -128,9 +147,11 @@ class Project {
         client: j['client'] as String?,
         duration: j['duration'] as String?,
         teamSize: j['team_size'] as String?,
+        clientId: j['client_id'] as int?,
         challengeParagraph1: j['challenge_paragraph_1'] as String?,
         challengeParagraph2: j['challenge_paragraph_2'] as String?,
         keyChallenges: (j['key_challenges'] as List? ?? []).cast<String>(),
+        requirements: ((j['requirements'] as List?) ?? []).map((e) => Requirement.fromJson(e as Map<String, dynamic>)).toList(),
         techStack: ((j['tech_stack'] as List?) ?? [])
             .map((e) => TechCategory.fromJson(e as Map<String, dynamic>))
             .toList(),
@@ -169,9 +190,11 @@ class Project {
         'client': client,
         'duration': duration,
         'team_size': teamSize,
+        'client_id': clientId,
         'challenge_paragraph_1': challengeParagraph1,
         'challenge_paragraph_2': challengeParagraph2,
         'key_challenges': keyChallenges,
+        'requirements': requirements.map((r) => r.toJson()).toList(),
         'tech_stack': techStack.map((t) => t.toJson()).toList(),
         'features': features.map((f) => f.toJson()).toList(),
         'metrics': metrics,
@@ -209,9 +232,11 @@ class Project {
         client: client,
         duration: duration,
         teamSize: teamSize,
+        clientId: clientId,
         challengeParagraph1: challengeParagraph1,
         challengeParagraph2: challengeParagraph2,
         keyChallenges: [...keyChallenges],
+        requirements: requirements.map((r) => Requirement(text: r.text, done: r.done)).toList(),
         techStack: techStack.map((t) => TechCategory(category: t.category, technologies: [...t.technologies])).toList(),
         features: features.map((f) => Feature(title: f.title, description: f.description)).toList(),
         metrics: [...metrics],
