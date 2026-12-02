@@ -3,8 +3,9 @@ from app.services.cloudinary import upload_image, delete_image
 from app.database import get_db
 from app.models.project import Project
 from sqlalchemy.orm import Session
+from app.core.auth import require_api_key
 
-router = APIRouter(tags=["images"])
+router = APIRouter(tags=["images"], dependencies=[Depends(require_api_key)])
 
 
 @router.post("/api/projects/{project_id}/images")

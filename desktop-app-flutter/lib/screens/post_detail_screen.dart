@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_highlight/flutter_highlight.dart';
+import 'package:flutter_highlight/themes/atom-one-dark.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
+import 'package:markdown/markdown.dart' as md;
 import 'package:provider/provider.dart';
 import '../api/post_api.dart';
 import '../models/post.dart';
@@ -11,6 +14,41 @@ import '../utils/slug.dart';
 import '../utils/validators.dart';
 import '../widgets/project_form/chip_list_field.dart';
 import '../widgets/project_form/image_picker_field.dart';
+
+/// Resalta bloques ```lenguaje con colores reales (flutter_highlight) en
+/// vez del bloque monocromo que da flutter_markdown_plus por defecto —
+/// mismo problema que tenía el sitio publicado, ver NotePage.tsx.
+class _CodeBlockBuilder extends MarkdownElementBuilder {
+  @override
+  Widget? visitElementAfter(md.Element element, TextStyle? preferredStyle) {
+    md.Element? codeElement;
+    for (final child in element.children ?? const []) {
+      if (child is md.Element) {
+        codeElement = child;
+        break;
+      }
+    }
+    final cls = codeElement?.attributes['class'] ?? '';
+    final language = cls.startsWith('language-') ? cls.substring('language-'.length) : '';
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: const BoxDecoration(color: AppColors.bgBlack, border: Border.fromBorderSide(BorderSide(color: AppColors.borderDim))),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: HighlightView(
+          element.textContent,
+          language: language.isEmpty ? 'plaintext' : language,
+          theme: atomOneDarkTheme,
+          padding: EdgeInsets.zero,
+          textStyle: AppTypography.mono(fontSize: 12),
+        ),
+      ),
+    );
+  }
+}
 
 const _kCodeBlockBefore = '\n```\n';
 const _kCodeBlockAfter = '\n```\n';
@@ -318,13 +356,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 : MarkdownBody(
                     data: _content.text,
                     selectable: false,
+                    builders: {'pre': _CodeBlockBuilder()},
                     styleSheet: MarkdownStyleSheet(
                       p: AppTypography.sans(fontSize: 13),
                       h1: AppTypography.display(fontSize: 22),
                       h2: AppTypography.display(fontSize: 18),
                       h3: AppTypography.sans(fontSize: 15, color: AppColors.textPrimary),
                       code: AppTypography.mono(fontSize: 12, color: AppColors.neonRed),
-                      codeblockDecoration: const BoxDecoration(color: AppColors.bgBlack, border: Border.fromBorderSide(BorderSide(color: AppColors.borderDim))),
                       blockquoteDecoration: const BoxDecoration(border: Border(left: BorderSide(color: AppColors.neonRed, width: 3))),
                       a: AppTypography.sans(fontSize: 13, color: AppColors.neonRed),
                     ),

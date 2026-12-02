@@ -7,8 +7,9 @@ from app.database import get_db
 from app.models.quote import Quote
 from app.models.project import Project
 from app.schemas.quote import QuoteCreate, QuoteResponse, QuoteConvertResponse
+from app.core.auth import require_api_key
 
-router = APIRouter(prefix="/api/quotes", tags=["quotes"])
+router = APIRouter(prefix="/api/quotes", tags=["quotes"], dependencies=[Depends(require_api_key)])
 
 
 def _slugify(value: str) -> str:

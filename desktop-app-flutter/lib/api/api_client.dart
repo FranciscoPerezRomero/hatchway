@@ -1,18 +1,12 @@
 import 'package:dio/dio.dart';
-
-/// URL base de la API — se pasa en build/run con
-/// --dart-define=API_URL=https://api.plicdreft.com (igual que VITE_API_URL
-/// en la versión Electron). Sin valor por defecto en producción para evitar
-/// apuntar accidentalmente a un dominio equivocado; en dev cae a localhost.
-const String _apiUrl = String.fromEnvironment(
-  'API_URL',
-  defaultValue: 'http://localhost:8000',
-);
+import '../services/api_key_store.dart';
+import '../services/connection_gate.dart';
+import 'api_config.dart';
 
 Dio buildDio() {
-  return Dio(
+  final dio = Dio(
     BaseOptions(
-      baseUrl: _apiUrl,
+      baseUrl: apiBaseUrl,
       connectTimeout: const Duration(seconds: 15),
       // Los uploads de imágenes reales pueden tardar más que el resto de
       // llamadas — límite generoso para no confundir un upload lento con
@@ -21,4 +15,25 @@ Dio buildDio() {
       receiveTimeout: const Duration(seconds: 30),
     ),
   );
+
+  dio.interceptors.add(
+    InterceptorsWrapper(
+      onRequest: (options, handler) {
+        final key = ApiKeyStore.current;
+        if (key != null) options.headers['X-API-Key'] = key;
+        handler.next(options);
+      },
+      onError: (error, handler) {
+        if (error.response?.statusCode == 401) {
+          // No esperamos el diálogo aquí — solo lo disparamos; el request
+          // que falló sigue fallando (el usuario reintenta la acción
+          // después de guardar la llave correcta).
+          ConnectionGate.promptIfNeeded();
+        }
+        handler.next(error);
+      },
+    ),
+  );
+
+  return dio;
 }

@@ -102,3 +102,55 @@ class ProjectResponse(ProjectBase):
     created_at: datetime
     updated_at: datetime
     model_config = ConfigDict(from_attributes=True)
+
+
+# ── Schema público — lo que ve el portafolio sin llave ────
+# Mismos campos que ProjectBase MENOS client_id/requirements (internos,
+# nunca deben salir a internet sin autenticar).
+class ProjectPublic(BaseModel):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+    slug: str
+    order: int = 0
+    project_type: Literal["web_app", "mobile_app", "api", "library", "tool"] = "web_app"
+    is_published: bool = False
+    is_featured: bool = False
+
+    title: str
+    tagline: Optional[str] = None
+    hero_image_url: Optional[str] = None
+    cta_primary_label: Optional[str] = None
+    cta_primary_url: Optional[str] = None
+    cta_secondary_label: Optional[str] = None
+    cta_secondary_url: Optional[str] = None
+    repository_url: Optional[str] = None
+
+    role: Optional[str] = None
+    year: Optional[int] = None
+    status: Optional[Literal["Live", "In Development", "Deprecated", "Open Source"]] = None
+    client: Optional[str] = None
+    duration: Optional[str] = None
+    team_size: Optional[str] = None
+
+    challenge_paragraph_1: Optional[str] = None
+    challenge_paragraph_2: Optional[str] = None
+    key_challenges: list[str] = []
+
+    tech_stack: list[TechCategory] = []
+    features: list[Feature] = []
+
+    metrics: list[str] = []
+
+    main_screenshot_url: Optional[str] = None
+    screenshots: list[str] = []
+
+    card_thumbnail_url: Optional[str] = None
+    card_short_description: Optional[str] = None
+    tags: list[str] = []
+
+    seo_title: Optional[str] = None
+    seo_description: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)

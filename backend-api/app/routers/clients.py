@@ -4,8 +4,9 @@ from typing import Optional
 from app.database import get_db
 from app.models.client import Client
 from app.schemas.client import ClientCreate, ClientResponse
+from app.core.auth import require_api_key
 
-router = APIRouter(prefix="/api/clients", tags=["clients"])
+router = APIRouter(prefix="/api/clients", tags=["clients"], dependencies=[Depends(require_api_key)])
 
 
 # *Listado con filtro opcional de búsqueda — más recientes primero

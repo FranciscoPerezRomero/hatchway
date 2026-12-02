@@ -4,8 +4,9 @@ from typing import Optional
 from app.database import get_db
 from app.models.price_catalog_item import PriceCatalogItem
 from app.schemas.price_catalog_item import PriceCatalogItemCreate, PriceCatalogItemResponse
+from app.core.auth import require_api_key
 
-router = APIRouter(prefix="/api/price-catalog", tags=["price-catalog"])
+router = APIRouter(prefix="/api/price-catalog", tags=["price-catalog"], dependencies=[Depends(require_api_key)])
 
 
 # *Listado — ordenado por categoría y luego por 'order'

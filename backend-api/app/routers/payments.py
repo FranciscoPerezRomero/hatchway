@@ -4,8 +4,9 @@ from typing import Optional
 from app.database import get_db
 from app.models.payment import Payment
 from app.schemas.payment import PaymentCreate, PaymentResponse
+from app.core.auth import require_api_key
 
-router = APIRouter(prefix="/api/payments", tags=["payments"])
+router = APIRouter(prefix="/api/payments", tags=["payments"], dependencies=[Depends(require_api_key)])
 
 
 # *Listado con filtros opcionales por cliente/proyecto — más recientes primero

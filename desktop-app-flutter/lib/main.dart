@@ -8,6 +8,9 @@ import 'api/price_catalog_api.dart';
 import 'api/project_api.dart';
 import 'api/quote_api.dart';
 import 'app/app_shell.dart';
+import 'app/navigation.dart';
+import 'services/api_key_store.dart';
+import 'services/connection_gate.dart';
 import 'state/client_store.dart';
 import 'state/payment_store.dart';
 import 'state/post_store.dart';
@@ -16,7 +19,9 @@ import 'state/project_store.dart';
 import 'state/quote_store.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ApiKeyStore.load();
   runApp(const HatchwayApp());
 }
 
@@ -61,9 +66,34 @@ class HatchwayApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Hatchway',
         debugShowCheckedModeBanner: false,
+        navigatorKey: rootNavigatorKey,
         theme: AppTheme.dark,
-        home: const AppShell(),
+        home: const _ConnectionGateway(child: AppShell()),
       ),
     );
   }
+}
+
+/// Si no hay API key guardada (primer arranque), pide una antes de dejar
+/// usar la app — sin ella, cualquier llamada a la API fallaría de todos
+/// modos con 401.
+class _ConnectionGateway extends StatefulWidget {
+  final Widget child;
+  const _ConnectionGateway({required this.child});
+
+  @override
+  State<_ConnectionGateway> createState() => _ConnectionGatewayState();
+}
+
+class _ConnectionGatewayState extends State<_ConnectionGateway> {
+  @override
+  void initState() {
+    super.initState();
+    if (ApiKeyStore.current == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => ConnectionGate.promptIfNeeded());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

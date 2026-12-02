@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-VER="1.5.0"
+VER="1.6.0"
 STAGE="/root/pkgstage"
 BUNDLE_SRC="/root/work/desktop-app-flutter/build/linux/x64/release/bundle"
 ICON_SRC="/root/work/desktop-app-flutter/installer/hatchway_icon.png"
@@ -40,7 +40,7 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Maintainer: Plicdreft <plicdreft@gmail.com>
-Depends: libgtk-3-0, libglib2.0-0
+Depends: libgtk-3-0, libglib2.0-0, libsecret-1-0, libjsoncpp25
 Description: Hatchway - gestor de proyectos Plicdreft
  Aplicacion de escritorio para gestionar proyectos, cotizaciones,
  catalogo de precios y blog del portafolio de Plicdreft.
