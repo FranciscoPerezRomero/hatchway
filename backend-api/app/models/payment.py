@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey, Enum, Numeric
+from sqlalchemy import Column, Integer, String, Date, DateTime, ForeignKey, Enum, Numeric, Boolean
 from datetime import datetime, timezone
 from app.database import Base
 
@@ -22,3 +22,12 @@ class Payment(Base):
         default="pendiente",
     )
     date = Column(Date, nullable=True)
+
+    # *Pagos del módulo "Sellos" (Sellito) — ver FASE_C.md sección 3.
+    sellify_negocio_id = Column(Integer, ForeignKey("sellify_negocios.id", ondelete="SET NULL"), nullable=True)
+    cubre_hasta = Column(Date, nullable=True)
+    metodo = Column(Enum("transferencia", "efectivo", "otro", name="payment_metodo_enum"), nullable=True)
+    referencia = Column(String, nullable=True)
+    # False si Sellify no respondió al registrar el pago (ver SellifyClient) —
+    # la app debe ofrecer reintentar vía POST /pagos/{id}/sincronizar.
+    sincronizado = Column(Boolean, nullable=False, default=True)

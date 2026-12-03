@@ -8,6 +8,7 @@ from app.routers import price_catalog
 from app.routers import quotes
 from app.routers import clients
 from app.routers import payments
+from app.routers import sellify
 
 # *En producción se apaga Swagger/ReDoc/OpenAPI — documentan rutas de
 # escritura y no tienen por qué ser públicos.
@@ -36,6 +37,7 @@ app.include_router(price_catalog.router)
 app.include_router(quotes.router)
 app.include_router(clients.router)
 app.include_router(payments.router)
+app.include_router(sellify.router)
 
 # *Endpoint root
 @app.get("/")
