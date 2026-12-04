@@ -88,6 +88,16 @@ class SellifyClient:
     def emitir_certificado(self, slug: str) -> dict:
         return self._request("POST", f"/negocios/{slug}/certificado")
 
+    def subir_logo(self, slug: str, datos: bytes, content_type: str) -> dict:
+        # content= (no json= ni files=): el header de abajo sobrescribe el
+        # Content-Type por defecto del cliente solo para esta petición.
+        return self._request(
+            "PUT", f"/negocios/{slug}/logo", content=datos, headers={"Content-Type": content_type}, timeout=30
+        )
+
+    def borrar_logo(self, slug: str) -> dict:
+        return self._request("DELETE", f"/negocios/{slug}/logo")
+
 
 def get_sellify_client() -> SellifyClient:
     return SellifyClient()

@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.database import SessionLocal
 from app.models.client import Client
 from app.models.sellify_negocio import SellifyNegocio
+from app.routers.sellify import MAX_LOGO
 from app.services.sellify import SellifyClient, get_sellify_client
 
 HEADERS_OK = {"X-API-Key": settings.api_key}
@@ -67,6 +68,146 @@ def test_client_row():
 
 
 client = TestClient(app)
+
+
+@pytest.fixture
+def test_negocio_row(test_client_row):
+    db = SessionLocal()
+    negocio = SellifyNegocio(client_id=test_client_row, slug="_test-logo", precio_mensual=300)
+    db.add(negocio)
+    db.commit()
+    db.refresh(negocio)
+    negocio_id = negocio.id
+    db.close()
+    yield "_test-logo"
+    db = SessionLocal()
+    db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).delete()
+    db.commit()
+    db.close()
+
+
+def _con_logo(logo):
+    return {**NEGOCIO_REMOTO, "logo": logo}
+
+
+def test_subir_logo_feliz_reenvia_los_mismos_bytes_y_content_type(test_negocio_row):
+    recibido = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recibido["content"] = request.content
+        recibido["content_type"] = request.headers.get("content-type")
+        return httpx.Response(200, json=_con_logo("https://_test-logo.sellos.plicdreft.com/logos/_test-logo/abc123.webp"))
+
+    _override(handler)
+    datos = b"\x89PNG\r\n\x1a\nfalso-pero-no-importa-para-el-mock"
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/logo",
+        headers=HEADERS_OK,
+        files={"archivo": ("logo.png", datos, "image/png")},
+    )
+    assert res.status_code == 200
+    assert res.json()["logo"].endswith("abc123.webp")
+    assert recibido["content"] == datos
+    assert recibido["content_type"] == "image/png"
+
+
+def test_subir_logo_deduce_tipo_de_la_extension_si_llega_como_octet_stream(test_negocio_row):
+    recibido = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recibido["content_type"] = request.headers.get("content-type")
+        return httpx.Response(200, json=_con_logo("https://_test-logo.sellos.plicdreft.com/logos/_test-logo/x.webp"))
+
+    _override(handler)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/logo",
+        headers=HEADERS_OK,
+        files={"archivo": ("logo.webp", b"contenido-de-prueba", "application/octet-stream")},
+    )
+    assert res.status_code == 200
+    assert recibido["content_type"] == "image/webp"
+
+
+def test_subir_logo_gif_da_415_local_sin_llamar_a_sellify(test_negocio_row):
+    llamado = {"veces": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        llamado["veces"] += 1
+        return httpx.Response(200, json=NEGOCIO_REMOTO)
+
+    _override(handler)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/logo",
+        headers=HEADERS_OK,
+        files={"archivo": ("logo.gif", b"GIF89a", "image/gif")},
+    )
+    assert res.status_code == 415
+    assert res.json()["detail"]["codigo"] == "logo_formato_no_soportado"
+    assert llamado["veces"] == 0
+
+
+def test_subir_logo_muy_grande_da_413_local_sin_llamar_a_sellify(test_negocio_row):
+    llamado = {"veces": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        llamado["veces"] += 1
+        return httpx.Response(200, json=NEGOCIO_REMOTO)
+
+    _override(handler)
+    datos = b"x" * (MAX_LOGO + 2)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/logo",
+        headers=HEADERS_OK,
+        files={"archivo": ("logo.png", datos, "image/png")},
+    )
+    assert res.status_code == 413
+    assert res.json()["detail"]["codigo"] == "logo_muy_grande"
+    assert llamado["veces"] == 0
+
+
+def test_subir_logo_invalido_de_sellify_se_reenvia_tal_cual(test_negocio_row):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"detail": {"codigo": "logo_invalido"}})
+
+    _override(handler)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/logo",
+        headers=HEADERS_OK,
+        files={"archivo": ("logo.png", b"no-es-una-imagen-real", "image/png")},
+    )
+    assert res.status_code == 422
+    assert res.json()["detail"]["codigo"] == "logo_invalido"
+
+
+def test_subir_logo_con_sellify_caido_da_502(test_negocio_row):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("Sellify no responde", request=request)
+
+    _override(handler)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/logo",
+        headers=HEADERS_OK,
+        files={"archivo": ("logo.png", b"datos", "image/png")},
+    )
+    assert res.status_code == 502
+
+
+def test_quitar_logo_devuelve_logo_null(test_negocio_row):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_con_logo(None))
+
+    _override(handler)
+    res = client.delete("/api/sellify/negocios/_test-logo/logo", headers=HEADERS_OK)
+    assert res.status_code == 200
+    assert res.json()["logo"] is None
+
+
+def test_subir_logo_sin_api_key_da_401(test_negocio_row):
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/logo",
+        files={"archivo": ("logo.png", b"datos", "image/png")},
+    )
+    assert res.status_code == 401
 
 
 def test_sin_api_key_da_401():

@@ -1,8 +1,9 @@
 import logging
 from calendar import monthrange
 from datetime import date
+from pathlib import Path
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.auth import require_api_key
@@ -29,6 +30,21 @@ _MESES = [
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 ]
+
+_TIPOS_LOGO = {"image/png", "image/jpeg", "image/webp"}
+_EXT_A_TIPO = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+MAX_LOGO = 2 * 1024 * 1024
+
+
+def _tipo_logo(archivo: UploadFile) -> str:
+    """415 local (sin llamar a Sellify) si el tipo no es png/jpeg/webp — ni
+    por Content-Type ni por extensión cuando llega como octet-stream."""
+    tipo = archivo.content_type
+    if not tipo or tipo == "application/octet-stream":
+        tipo = _EXT_A_TIPO.get(Path(archivo.filename or "").suffix.lower())
+    if tipo not in _TIPOS_LOGO:
+        raise HTTPException(status_code=415, detail={"codigo": "logo_formato_no_soportado"})
+    return tipo
 
 
 def _etiqueta_pago(fecha: date) -> str:
@@ -309,6 +325,35 @@ def emitir_certificado(slug: str, db: Session = Depends(get_db), sellify: Sellif
     local = _get_local_negocio(db, slug)
     try:
         remoto = sellify.emitir_certificado(slug)
+    except SellifyError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    return _merge(remoto, local, db)
+
+
+@router.put("/negocios/{slug}/logo")
+def subir_logo(
+    slug: str,
+    archivo: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    sellify: SellifyClient = Depends(get_sellify_client),
+):
+    local = _get_local_negocio(db, slug)
+    tipo = _tipo_logo(archivo)
+    datos = archivo.file.read(MAX_LOGO + 1)
+    if len(datos) > MAX_LOGO:
+        raise HTTPException(status_code=413, detail={"codigo": "logo_muy_grande"})
+    try:
+        remoto = sellify.subir_logo(slug, datos, tipo)
+    except SellifyError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    return _merge(remoto, local, db)
+
+
+@router.delete("/negocios/{slug}/logo")
+def quitar_logo(slug: str, db: Session = Depends(get_db), sellify: SellifyClient = Depends(get_sellify_client)):
+    local = _get_local_negocio(db, slug)
+    try:
+        remoto = sellify.borrar_logo(slug)
     except SellifyError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     return _merge(remoto, local, db)
