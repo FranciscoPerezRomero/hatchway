@@ -35,6 +35,9 @@ _TIPOS_LOGO = {"image/png", "image/jpeg", "image/webp"}
 _EXT_A_TIPO = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 MAX_LOGO = 2 * 1024 * 1024
 
+_TIPOS_SELLO = {"image/png", "image/webp"}
+MAX_SELLO = 1 * 1024 * 1024
+
 
 def _tipo_logo(archivo: UploadFile) -> str:
     """415 local (sin llamar a Sellify) si el tipo no es png/jpeg/webp — ni
@@ -44,6 +47,16 @@ def _tipo_logo(archivo: UploadFile) -> str:
         tipo = _EXT_A_TIPO.get(Path(archivo.filename or "").suffix.lower())
     if tipo not in _TIPOS_LOGO:
         raise HTTPException(status_code=415, detail={"codigo": "logo_formato_no_soportado"})
+    return tipo
+
+
+def _tipo_sello(archivo: UploadFile) -> str:
+    """Igual que _tipo_logo pero el sello solo acepta png/webp (contrato v1.4)."""
+    tipo = archivo.content_type
+    if not tipo or tipo == "application/octet-stream":
+        tipo = _EXT_A_TIPO.get(Path(archivo.filename or "").suffix.lower())
+    if tipo not in _TIPOS_SELLO:
+        raise HTTPException(status_code=415, detail={"codigo": "sello_formato_no_soportado"})
     return tipo
 
 
@@ -354,6 +367,35 @@ def quitar_logo(slug: str, db: Session = Depends(get_db), sellify: SellifyClient
     local = _get_local_negocio(db, slug)
     try:
         remoto = sellify.borrar_logo(slug)
+    except SellifyError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    return _merge(remoto, local, db)
+
+
+@router.put("/negocios/{slug}/sello")
+def subir_sello(
+    slug: str,
+    archivo: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    sellify: SellifyClient = Depends(get_sellify_client),
+):
+    local = _get_local_negocio(db, slug)
+    tipo = _tipo_sello(archivo)
+    datos = archivo.file.read(MAX_SELLO + 1)
+    if len(datos) > MAX_SELLO:
+        raise HTTPException(status_code=413, detail={"codigo": "sello_muy_grande"})
+    try:
+        remoto = sellify.subir_sello(slug, datos, tipo)
+    except SellifyError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+    return _merge(remoto, local, db)
+
+
+@router.delete("/negocios/{slug}/sello")
+def quitar_sello(slug: str, db: Session = Depends(get_db), sellify: SellifyClient = Depends(get_sellify_client)):
+    local = _get_local_negocio(db, slug)
+    try:
+        remoto = sellify.borrar_sello(slug)
     except SellifyError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
     return _merge(remoto, local, db)

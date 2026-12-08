@@ -98,6 +98,14 @@ class SellifyClient:
     def borrar_logo(self, slug: str) -> dict:
         return self._request("DELETE", f"/negocios/{slug}/logo")
 
+    def subir_sello(self, slug: str, datos: bytes, content_type: str) -> dict:
+        return self._request(
+            "PUT", f"/negocios/{slug}/sello", content=datos, headers={"Content-Type": content_type}, timeout=30
+        )
+
+    def borrar_sello(self, slug: str) -> dict:
+        return self._request("DELETE", f"/negocios/{slug}/sello")
+
 
 def get_sellify_client() -> SellifyClient:
     return SellifyClient()

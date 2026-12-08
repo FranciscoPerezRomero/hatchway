@@ -12,7 +12,7 @@ from app.core.config import settings
 from app.database import SessionLocal
 from app.models.client import Client
 from app.models.sellify_negocio import SellifyNegocio
-from app.routers.sellify import MAX_LOGO
+from app.routers.sellify import MAX_LOGO, MAX_SELLO
 from app.services.sellify import SellifyClient, get_sellify_client
 
 HEADERS_OK = {"X-API-Key": settings.api_key}
@@ -88,6 +88,10 @@ def test_negocio_row(test_client_row):
 
 def _con_logo(logo):
     return {**NEGOCIO_REMOTO, "logo": logo}
+
+
+def _con_sello(sello):
+    return {**NEGOCIO_REMOTO, "sello": sello}
 
 
 def test_subir_logo_feliz_reenvia_los_mismos_bytes_y_content_type(test_negocio_row):
@@ -212,6 +216,130 @@ def test_subir_logo_sin_api_key_da_401(test_negocio_row):
 
 def test_sin_api_key_da_401():
     assert client.get("/api/sellify/negocios").status_code == 401
+
+
+def test_subir_sello_feliz_reenvia_los_mismos_bytes_y_content_type(test_negocio_row):
+    recibido = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recibido["content"] = request.content
+        recibido["content_type"] = request.headers.get("content-type")
+        return httpx.Response(200, json=_con_sello("https://_test-logo.sellos.plicdreft.com/logos/_test-logo/sello-abc123.webp"))
+
+    _override(handler)
+    datos = b"\x89PNG\r\n\x1a\nfalso-pero-no-importa-para-el-mock"
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/sello",
+        headers=HEADERS_OK,
+        files={"archivo": ("sello.png", datos, "image/png")},
+    )
+    assert res.status_code == 200
+    assert res.json()["sello"].endswith("sello-abc123.webp")
+    assert recibido["content"] == datos
+    assert recibido["content_type"] == "image/png"
+
+
+def test_subir_sello_deduce_tipo_de_la_extension_si_llega_como_octet_stream(test_negocio_row):
+    recibido = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recibido["content_type"] = request.headers.get("content-type")
+        return httpx.Response(200, json=_con_sello("https://_test-logo.sellos.plicdreft.com/logos/_test-logo/sello-x.webp"))
+
+    _override(handler)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/sello",
+        headers=HEADERS_OK,
+        files={"archivo": ("sello.webp", b"contenido-de-prueba", "application/octet-stream")},
+    )
+    assert res.status_code == 200
+    assert recibido["content_type"] == "image/webp"
+
+
+def test_subir_sello_jpeg_da_415_local_sin_llamar_a_sellify(test_negocio_row):
+    """El sello (a diferencia del logo) no acepta jpeg, solo png/webp."""
+    llamado = {"veces": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        llamado["veces"] += 1
+        return httpx.Response(200, json=NEGOCIO_REMOTO)
+
+    _override(handler)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/sello",
+        headers=HEADERS_OK,
+        files={"archivo": ("sello.jpg", b"datos", "image/jpeg")},
+    )
+    assert res.status_code == 415
+    assert res.json()["detail"]["codigo"] == "sello_formato_no_soportado"
+    assert llamado["veces"] == 0
+
+
+def test_subir_sello_muy_grande_da_413_local_sin_llamar_a_sellify(test_negocio_row):
+    llamado = {"veces": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        llamado["veces"] += 1
+        return httpx.Response(200, json=NEGOCIO_REMOTO)
+
+    _override(handler)
+    datos = b"x" * (MAX_SELLO + 2)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/sello",
+        headers=HEADERS_OK,
+        files={"archivo": ("sello.png", datos, "image/png")},
+    )
+    assert res.status_code == 413
+    assert res.json()["detail"]["codigo"] == "sello_muy_grande"
+    assert llamado["veces"] == 0
+
+
+def test_subir_sello_rechazado_por_plan_se_reenvia_tal_cual(test_negocio_row):
+    """Un negocio Básico intentando poner sello personalizado: 422 requiere_plan."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"detail": {"codigo": "requiere_plan", "funcion": "sello_personalizado", "plan_minimo": "pro"}})
+
+    _override(handler)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/sello",
+        headers=HEADERS_OK,
+        files={"archivo": ("sello.png", b"datos", "image/png")},
+    )
+    assert res.status_code == 422
+    assert res.json()["detail"]["codigo"] == "requiere_plan"
+    assert res.json()["detail"]["plan_minimo"] == "pro"
+
+
+def test_subir_sello_con_sellify_caido_da_502(test_negocio_row):
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("Sellify no responde", request=request)
+
+    _override(handler)
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/sello",
+        headers=HEADERS_OK,
+        files={"archivo": ("sello.png", b"datos", "image/png")},
+    )
+    assert res.status_code == 502
+
+
+def test_quitar_sello_devuelve_sello_null(test_negocio_row):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=_con_sello(None))
+
+    _override(handler)
+    res = client.delete("/api/sellify/negocios/_test-logo/sello", headers=HEADERS_OK)
+    assert res.status_code == 200
+    assert res.json()["sello"] is None
+
+
+def test_subir_sello_sin_api_key_da_401(test_negocio_row):
+    res = client.put(
+        "/api/sellify/negocios/_test-logo/sello",
+        files={"archivo": ("sello.png", b"datos", "image/png")},
+    )
+    assert res.status_code == 401
 
 
 def test_alta_feliz_con_recompensas(test_client_row):
