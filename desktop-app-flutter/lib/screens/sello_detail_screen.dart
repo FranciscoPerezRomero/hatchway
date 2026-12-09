@@ -532,10 +532,12 @@ class _SelloDetailScreenState extends State<SelloDetailScreen> with SingleTicker
     ));
   }
 
+  /// El emoji es de todos los planes (contrato v1.8); solo la imagen del sello
+  /// es de Pro (`funciones.sello_personalizado`).
   Widget _buildSelloSection(SellifyNegocio negocio) {
-    if (!negocio.funciones.selloPersonalizado) {
-      return _section('SELLO PERSONALIZADO', _bloqueadoCard('Disponible en Pro — por ahora se usa el emoji ★ predefinido.'));
-    }
+    final imagenPermitida = negocio.funciones.selloPersonalizado;
+    // En Básico Sellito no aplica una imagen guardada: la vista previa usa el emoji.
+    final mostrarImagen = imagenPermitida && negocio.sello != null;
     return _section('SELLO PERSONALIZADO', Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -544,7 +546,7 @@ class _SelloDetailScreenState extends State<SelloDetailScreen> with SingleTicker
           height: 64,
           alignment: Alignment.center,
           decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.borderDim), color: AppColors.surfaceBlockAlt),
-          child: negocio.sello != null
+          child: mostrarImagen
               ? ClipOval(
                   child: Image.network(
                     negocio.sello!,
@@ -562,6 +564,9 @@ class _SelloDetailScreenState extends State<SelloDetailScreen> with SingleTicker
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _field('Emoji/ícono', EmojiIconField(controller: _iconoSello, onChanged: () => setState(() {}))),
+              if (!imagenPermitida)
+                _bloqueadoCard('Imagen propia como sello: disponible en Pro. En Básico se usa el emoji (★ si no eliges uno).')
+              else ...[
               Text('Si subes una imagen (PNG o WebP, máximo 1 MB), tiene prioridad sobre el emoji.', style: AppTypography.mono(fontSize: 11, color: AppColors.textMuted)),
               const SizedBox(height: AppSpacing.sm),
               Row(children: [
@@ -574,6 +579,7 @@ class _SelloDetailScreenState extends State<SelloDetailScreen> with SingleTicker
                   OutlinedButton(onPressed: _subiendoSello ? null : () => _quitarSello(negocio), child: const Text('QUITAR IMAGEN')),
                 ],
               ]),
+              ],
             ],
           ),
         ),
