@@ -121,6 +121,23 @@ FastAPI must whitelist Electron's origin. Electron renderer pages load from `fil
 ## VPS Deployment (No Docker)
 API runs as a systemd service at `/var/www/hatchway-api`. Full setup guide planned at `docs/deployment-vps.md`. The service file template is at `backend-api/hatchway-api.service`. Use `screen` or `tmux` during deploy to survive SSH disconnects.
 
+**Claude has no SSH/VPS access and cannot deploy, and never will** — it only prepares files/scripts and commands for the user to run themselves. This was confirmed explicitly (2026-12-08): the user chose to keep this boundary over giving Claude direct SSH/VPS access, even though scripted SSH deploys exist for other sub-projects (Sellify/Sellito) that run from an agent's own session. Do not reconsider this without the user raising it again.
+
+**Preferred: `backend-api/deploy/subir.sh` + `deploy/instalar.sh`** (added 2026-12-08, mirrors the pattern the Sellify/Sellito agent uses for its own repo). The user runs both, never Claude:
+1. From the repo, on the user's machine: `backend-api/deploy/subir.sh usuario@host` — rsyncs `backend-api/` over SSH to `~/hatchway-stage` on the VPS (excludes `.env`, `.venv`/`venv`, `__pycache__`, `tests/` — same as `.gitignore`). Add `--dry-run` to preview with no changes.
+2. On the VPS: `sudo bash ~/hatchway-stage/instalar.sh` — copies into `/var/www/hatchway-api` (never touches the live `.env` or `.venv`), `chown`s to `www-data`, runs `alembic upgrade head`, restarts `hatchway-api`, and smoke-tests `http://127.0.0.1:8001/`.
+3. Still re-run a curl-based check per changed endpoint afterward (expected status code, expected/forbidden fields in the JSON body) — a healthy restart doesn't prove the new code is live for that specific route.
+
+These two scripts are untested against the real VPS (Claude wrote them without being able to run them) — the user should read them once and watch the first real run closely, especially the `rsync --delete` step.
+
+**Fallback: manual, file-by-file via FileZilla** (no `git pull`/rsync) — use this if the scripts above don't work or SSH isn't set up. Because files are uploaded individually, a partial upload is the most common failure: some changed files land, others silently keep serving old code with no error. After every backend change:
+1. List every changed/new file explicitly (don't say "upload the backend changes" — name each path).
+2. After upload, verify on the server with `ls -la --time-style=full-iso <files>` that each one has today's timestamp before restarting.
+3. `sudo systemctl restart hatchway-api`.
+4. Re-run a curl-based check per changed endpoint (expected status code, expected/forbidden fields in the JSON body) — don't assume a restart means the new code is live.
+
+Nginx on this VPS (`/etc/nginx/sites-enabled/`) multiplexes several unrelated apps behind the same box: `plicdreft-api` (Hatchway, `/api/*` → `127.0.0.1:8001`, plus a `/contact/` Node proxy), `plicdreft-frontend` (portfolio), and `sellify.conf` (Sellify). Never leave backup copies of a config (`.bak`, `.bak2`, etc.) inside `sites-enabled/` — nginx loads every file there regardless of extension, which causes silent "conflicting server name" shadowing. Move backups to `/etc/nginx/backups/` instead.
+
 ## Approach
 - Think before acting. Read existing files before writing code.
 - Be concise in output but thorough in reasoning.

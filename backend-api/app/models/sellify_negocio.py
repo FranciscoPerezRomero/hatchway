@@ -16,4 +16,5 @@ class SellifyNegocio(Base):
     slug = Column(String, unique=True, nullable=False)
     precio_mensual = Column(Numeric(10, 2), nullable=False)
     notas = Column(Text, nullable=True)
+    email_dueno = Column(String, nullable=True)
     created_at = Column(DateTime, default=lambda: datetime.now(timezone.utc))

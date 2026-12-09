@@ -54,6 +54,24 @@ class AppColors {
     return isPublished ? (neonGreen, neonGreen) : (borderDim, textMuted);
   }
 
+  /// Chip de estado de un negocio de Sellos (Sellito) — ver
+  /// FASE_C.md sección 4: al día verde, por vencer ámbar, vencido rojo,
+  /// inactivo gris, demo azul (cian, es el único "azul" de la paleta).
+  static (Color border, Color fg) sellifyEstadoColors(String estadoLabel) {
+    switch (estadoLabel) {
+      case 'AL DÍA':
+        return (neonGreen, neonGreen);
+      case 'POR VENCER':
+        return (neonAmber, neonAmber);
+      case 'VENCIDO':
+        return (neonRed, neonRed);
+      case 'DEMO':
+        return (neonCyan, neonCyan);
+      default:
+        return (borderDim, textMuted);
+    }
+  }
+
   /// Sombra dura tipo "sticker" — sin blur, con offset. La firma visual
   /// brutalista de bloques y botones.
   static List<BoxShadow> hardShadow({Color color = neonRed, double offset = 4}) => [

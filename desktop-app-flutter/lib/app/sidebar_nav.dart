@@ -45,6 +45,8 @@ class SidebarNav extends StatelessWidget {
           const SizedBox(height: AppSpacing.xs),
           _navItem('CLIENTES', Icons.people_outline, selected: currentSection == AppSection.clientes, onTap: () => onSectionChanged(AppSection.clientes)),
           const SizedBox(height: AppSpacing.xs),
+          _navItem('SELLOS', Icons.qr_code_2_outlined, selected: currentSection == AppSection.sellos, onTap: () => onSectionChanged(AppSection.sellos)),
+          const SizedBox(height: AppSpacing.xs),
           _navItem('REPORTES', Icons.bar_chart_outlined, selected: currentSection == AppSection.reportes, onTap: () => onSectionChanged(AppSection.reportes)),
           const Spacer(),
         ],

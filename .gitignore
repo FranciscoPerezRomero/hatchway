@@ -29,3 +29,6 @@ Thumbs.db
 
 # VSCode
 .vscode/
+
+# Captura de pantalla de referencia, no debe versionarse
+pantalla.pdf

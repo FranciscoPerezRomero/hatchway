@@ -45,6 +45,18 @@ class ReportsScreen extends StatelessWidget {
     }
     final topClients = paidByClient.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
 
+    // Pagos del módulo Sellos (Sellify) — se distinguen por traer
+    // sellify_negocio_id; antes no se veían porque el backend no mandaba
+    // ese campo en /api/payments.
+    final pagosSellos = payments.where((p) => p.sellifyNegocioId != null).toList();
+    final totalPagadoSellos = pagosSellos.where((p) => p.status == 'pagado').fold(0.0, (sum, p) => sum + p.amount);
+    final totalPendienteSellos = pagosSellos.where((p) => p.status == 'pendiente').fold(0.0, (sum, p) => sum + p.amount);
+    final paidByClientSellos = <int, double>{};
+    for (final p in pagosSellos.where((p) => p.status == 'pagado')) {
+      paidByClientSellos[p.clientId] = (paidByClientSellos[p.clientId] ?? 0) + p.amount;
+    }
+    final topNegocios = paidByClientSellos.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.xxxl),
       child: SingleChildScrollView(
@@ -107,6 +119,37 @@ class ReportsScreen extends StatelessWidget {
                       ),
                     ),
                 ],
+              ],
+            )),
+            _section('SELLOS (SELLITO)', Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: _metricCard('TOTAL PAGADO', '\$${totalPagadoSellos.toStringAsFixed(0)}', AppColors.neonGreen)),
+                    const SizedBox(width: AppSpacing.lg),
+                    Expanded(child: _metricCard('TOTAL PENDIENTE', '\$${totalPendienteSellos.toStringAsFixed(0)}', AppColors.neonAmber)),
+                  ],
+                ),
+                if (topNegocios.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.lg),
+                  Text('TOP NEGOCIOS POR MONTO PAGADO', style: AppTypography.mono(fontSize: 10, color: AppColors.textSecondary, letterSpacing: 1)),
+                  const SizedBox(height: AppSpacing.sm),
+                  for (final entry in topNegocios.take(5))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: Row(
+                        children: [
+                          Expanded(child: Text(_clientName(clients, entry.key), style: AppTypography.sans(fontSize: 13))),
+                          Text('\$${entry.value.toStringAsFixed(0)}', style: AppTypography.mono(fontSize: 12, color: AppColors.neonGreen)),
+                        ],
+                      ),
+                    ),
+                ] else
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Text('// no_hay_pagos_de_sellos_registrados()', style: AppTypography.mono(fontSize: 11, color: AppColors.textMuted)),
+                  ),
               ],
             )),
             _section('BLOG', Row(

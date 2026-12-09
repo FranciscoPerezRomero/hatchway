@@ -3,6 +3,8 @@ Sellify (httpx.MockTransport), ver FASE_C.md sección 3.
 
 Corre contra la base de datos local real — cada test limpia lo que crea.
 """
+import json
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -367,15 +369,62 @@ def test_alta_feliz_con_recompensas(test_client_row):
         assert body["dueno"]["password_temporal"] == "abc123"
         assert body["negocio"]["slug"] == "_test-cafeteria"
         assert body["negocio"]["precio_mensual"] == 300
+        assert body["negocio"]["email_dueno"] == "lupita@correo.mx"
 
         db = SessionLocal()
         local = db.query(SellifyNegocio).filter(SellifyNegocio.slug == "_test-cafeteria").first()
         assert local is not None
         assert local.client_id == test_client_row
+        assert local.email_dueno == "lupita@correo.mx"
         db.close()
     finally:
         db = SessionLocal()
         db.query(SellifyNegocio).filter(SellifyNegocio.slug == "_test-cafeteria").delete()
+        db.commit()
+        db.close()
+
+
+def test_alta_con_guardado_local_fallido_igual_devuelve_las_credenciales():
+    """Regresión: si el slug ya está ocupado localmente (negocio huérfano de
+    un intento anterior), `db.commit()` del guardado local falla — pero la
+    contraseña temporal de Sellify no se puede volver a leer, así que la
+    respuesta debe traerla igual (antes, un `db.refresh(client)` sobre un
+    cliente nuevo nunca comiteado tumbaba la request con un 500)."""
+    db = SessionLocal()
+    cliente_huerfano = Client(name="_test Cliente Huérfano")
+    db.add(cliente_huerfano)
+    db.flush()
+    huerfano = SellifyNegocio(client_id=cliente_huerfano.id, slug="_test-slug-duplicado", precio_mensual=100, email_dueno="otro@correo.mx")
+    db.add(huerfano)
+    db.commit()
+    db.close()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        remoto = {**NEGOCIO_REMOTO, "slug": "_test-slug-duplicado"}
+        return httpx.Response(201, json={"negocio": remoto, "dueno": {"email": "nueva@correo.mx", "password_temporal": "xyz789"}})
+
+    _override(handler)
+    try:
+        res = client.post(
+            "/api/sellify/negocios",
+            headers=HEADERS_OK,
+            json={
+                "nuevo_cliente": {"name": "_test Cliente Nuevo Duplicado"},
+                "precio_mensual": 300,
+                "slug": "_test-slug-duplicado",
+                "nombre": "Negocio duplicado",
+                "email_dueno": "nueva@correo.mx",
+            },
+        )
+        assert res.status_code == 201
+        body = res.json()
+        assert body["dueno"]["password_temporal"] == "xyz789"
+        assert body["negocio"]["email_dueno"] == "nueva@correo.mx"
+        assert body["negocio"]["client"]["name"] == "_test Cliente Nuevo Duplicado"
+    finally:
+        db = SessionLocal()
+        db.query(SellifyNegocio).filter(SellifyNegocio.slug == "_test-slug-duplicado").delete()
+        db.query(Client).filter(Client.name.in_(["_test Cliente Huérfano", "_test Cliente Nuevo Duplicado"])).delete(synchronize_session=False)
         db.commit()
         db.close()
 
@@ -480,5 +529,248 @@ def test_vincular_negocio_existente(test_client_row):
     finally:
         db = SessionLocal()
         db.query(SellifyNegocio).filter(SellifyNegocio.slug == "_test-cafeteria").delete()
+        db.commit()
+        db.close()
+
+
+def test_patch_email_dueno_se_guarda_local_y_no_se_reenvia_a_sellify(test_client_row):
+    db = SessionLocal()
+    negocio = SellifyNegocio(client_id=test_client_row, slug="_test-email-dueno", precio_mensual=300)
+    db.add(negocio)
+    db.commit()
+    negocio_id = negocio.id
+    db.close()
+
+    llamadas = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        llamadas.append(request)
+        return httpx.Response(200, json=NEGOCIO_REMOTO)
+
+    _override(handler)
+    try:
+        res = client.patch(
+            "/api/sellify/negocios/_test-email-dueno",
+            headers=HEADERS_OK,
+            json={"email_dueno": "actualizado@correo.mx"},
+        )
+        assert res.status_code == 200
+        assert res.json()["email_dueno"] == "actualizado@correo.mx"
+        # Sellify no acepta email_dueno en su PATCH — no debió reenviarse.
+        assert len(llamadas) == 1
+        assert llamadas[0].method == "GET"
+
+        db = SessionLocal()
+        local = db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).first()
+        assert local.email_dueno == "actualizado@correo.mx"
+        db.close()
+    finally:
+        db = SessionLocal()
+        db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).delete()
+        db.commit()
+        db.close()
+
+
+def test_listar_usuarios_reenvia_la_lista_tal_cual(test_client_row):
+    db = SessionLocal()
+    negocio = SellifyNegocio(client_id=test_client_row, slug="_test-usuarios", precio_mensual=300)
+    db.add(negocio)
+    db.commit()
+    negocio_id = negocio.id
+    db.close()
+
+    usuarios = [
+        {"email": "duena@correo.mx", "rol": "dueno", "activo": True, "debe_cambiar_password": False, "created_at": "2026-12-01T18:00:00-06:00"},
+        {"email": "cajero@correo.mx", "rol": "cajero", "activo": True, "debe_cambiar_password": True, "created_at": "2026-12-05T10:00:00-06:00"},
+    ]
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/admin/v1/negocios/_test-usuarios/usuarios"
+        assert request.method == "GET"
+        return httpx.Response(200, json=usuarios)
+
+    _override(handler)
+    try:
+        res = client.get("/api/sellify/negocios/_test-usuarios/usuarios", headers=HEADERS_OK)
+        assert res.status_code == 200
+        body = res.json()
+        assert len(body) == 2
+        assert body[0]["email"] == "duena@correo.mx"
+        assert body[0]["rol"] == "dueno"
+        assert body[1]["debe_cambiar_password"] is True
+    finally:
+        db = SessionLocal()
+        db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).delete()
+        db.commit()
+        db.close()
+
+
+def test_listar_usuarios_404_si_el_negocio_no_esta_vinculado():
+    res = client.get("/api/sellify/negocios/_test-no-existe/usuarios", headers=HEADERS_OK)
+    assert res.status_code == 404
+
+
+def test_desactivar_usuario_reenvia_el_correo_y_devuelve_el_usuario(test_client_row):
+    db = SessionLocal()
+    negocio = SellifyNegocio(client_id=test_client_row, slug="_test-usuarios-2", precio_mensual=300)
+    db.add(negocio)
+    db.commit()
+    negocio_id = negocio.id
+    db.close()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/admin/v1/negocios/_test-usuarios-2/usuarios/desactivar"
+        assert json.loads(request.content) == {"email": "cajero@correo.mx"}
+        return httpx.Response(
+            200,
+            json={"email": "cajero@correo.mx", "rol": "cajero", "activo": False, "debe_cambiar_password": False, "created_at": "2026-12-05T10:00:00-06:00"},
+        )
+
+    _override(handler)
+    try:
+        res = client.post(
+            "/api/sellify/negocios/_test-usuarios-2/usuarios/desactivar",
+            headers=HEADERS_OK,
+            json={"email": "cajero@correo.mx"},
+        )
+        assert res.status_code == 200
+        assert res.json()["activo"] is False
+    finally:
+        db = SessionLocal()
+        db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).delete()
+        db.commit()
+        db.close()
+
+
+def test_desactivar_usuario_ultimo_dueno_se_reenvia_tal_cual(test_client_row):
+    db = SessionLocal()
+    negocio = SellifyNegocio(client_id=test_client_row, slug="_test-usuarios-3", precio_mensual=300)
+    db.add(negocio)
+    db.commit()
+    negocio_id = negocio.id
+    db.close()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(409, json={"detail": {"codigo": "ultimo_dueno"}})
+
+    _override(handler)
+    try:
+        res = client.post(
+            "/api/sellify/negocios/_test-usuarios-3/usuarios/desactivar",
+            headers=HEADERS_OK,
+            json={"email": "duena@correo.mx"},
+        )
+        assert res.status_code == 409
+        assert res.json()["detail"]["codigo"] == "ultimo_dueno"
+    finally:
+        db = SessionLocal()
+        db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).delete()
+        db.commit()
+        db.close()
+
+
+def test_activar_usuario_reenvia_el_correo(test_client_row):
+    db = SessionLocal()
+    negocio = SellifyNegocio(client_id=test_client_row, slug="_test-usuarios-4", precio_mensual=300)
+    db.add(negocio)
+    db.commit()
+    negocio_id = negocio.id
+    db.close()
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/api/admin/v1/negocios/_test-usuarios-4/usuarios/activar"
+        return httpx.Response(
+            200,
+            json={"email": "cajero@correo.mx", "rol": "cajero", "activo": True, "debe_cambiar_password": False, "created_at": "2026-12-05T10:00:00-06:00"},
+        )
+
+    _override(handler)
+    try:
+        res = client.post(
+            "/api/sellify/negocios/_test-usuarios-4/usuarios/activar",
+            headers=HEADERS_OK,
+            json={"email": "cajero@correo.mx"},
+        )
+        assert res.status_code == 200
+        assert res.json()["activo"] is True
+    finally:
+        db = SessionLocal()
+        db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).delete()
+        db.commit()
+        db.close()
+
+
+def test_reset_password_con_password_se_reenvia_y_responde_sin_temporal(test_client_row):
+    db = SessionLocal()
+    negocio = SellifyNegocio(client_id=test_client_row, slug="_test-usuarios-5", precio_mensual=300)
+    db.add(negocio)
+    db.commit()
+    negocio_id = negocio.id
+    db.close()
+
+    recibido = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recibido.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "email": "duena@correo.mx",
+                "password_temporal": None,
+                "usuario": {"email": "duena@correo.mx", "rol": "dueno", "activo": True, "debe_cambiar_password": False, "created_at": "2026-12-01T18:00:00-06:00"},
+            },
+        )
+
+    _override(handler)
+    try:
+        res = client.post(
+            "/api/sellify/negocios/_test-usuarios-5/usuarios/reset-password",
+            headers=HEADERS_OK,
+            json={"email": "duena@correo.mx", "password": "unaClaveSegura123"},
+        )
+        assert res.status_code == 200
+        assert recibido == {"email": "duena@correo.mx", "password": "unaClaveSegura123"}
+        assert res.json()["password_temporal"] is None
+    finally:
+        db = SessionLocal()
+        db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).delete()
+        db.commit()
+        db.close()
+
+
+def test_reset_password_sin_password_no_manda_el_campo_en_null(test_client_row):
+    db = SessionLocal()
+    negocio = SellifyNegocio(client_id=test_client_row, slug="_test-usuarios-6", precio_mensual=300)
+    db.add(negocio)
+    db.commit()
+    negocio_id = negocio.id
+    db.close()
+
+    recibido = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        recibido.update(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "email": "cajero@correo.mx",
+                "password_temporal": "abc123",
+                "usuario": {"email": "cajero@correo.mx", "rol": "cajero", "activo": True, "debe_cambiar_password": True, "created_at": "2026-12-01T18:00:00-06:00"},
+            },
+        )
+
+    _override(handler)
+    try:
+        res = client.post(
+            "/api/sellify/negocios/_test-usuarios-6/usuarios/reset-password",
+            headers=HEADERS_OK,
+            json={"email": "cajero@correo.mx"},
+        )
+        assert res.status_code == 200
+        assert "password" not in recibido
+        assert res.json()["password_temporal"] == "abc123"
+    finally:
+        db = SessionLocal()
+        db.query(SellifyNegocio).filter(SellifyNegocio.id == negocio_id).delete()
         db.commit()
         db.close()

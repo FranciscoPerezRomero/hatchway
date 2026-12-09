@@ -7,6 +7,7 @@ import 'api/post_api.dart';
 import 'api/price_catalog_api.dart';
 import 'api/project_api.dart';
 import 'api/quote_api.dart';
+import 'api/sellify_api.dart';
 import 'app/app_shell.dart';
 import 'app/navigation.dart';
 import 'services/api_key_store.dart';
@@ -17,6 +18,7 @@ import 'state/post_store.dart';
 import 'state/price_catalog_store.dart';
 import 'state/project_store.dart';
 import 'state/quote_store.dart';
+import 'state/sellify_store.dart';
 import 'theme/app_theme.dart';
 
 void main() async {
@@ -61,6 +63,11 @@ class HatchwayApp extends StatelessWidget {
         ChangeNotifierProxyProvider<PaymentApi, PaymentStore>(
           create: (context) => PaymentStore(context.read<PaymentApi>())..fetchPayments(),
           update: (context, api, previous) => previous ?? (PaymentStore(api)..fetchPayments()),
+        ),
+        Provider<SellifyApi>(create: (_) => SellifyApi(buildDio())),
+        ChangeNotifierProxyProvider<SellifyApi, SellifyStore>(
+          create: (context) => SellifyStore(context.read<SellifyApi>())..fetchNegocios(),
+          update: (context, api, previous) => previous ?? (SellifyStore(api)..fetchNegocios()),
         ),
       ],
       child: MaterialApp(

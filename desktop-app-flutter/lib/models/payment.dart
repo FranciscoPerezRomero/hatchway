@@ -6,6 +6,7 @@ class Payment {
 
   int clientId;
   int? projectId;
+  int? sellifyNegocioId;
   String? label;
   double amount;
   String status;
@@ -16,6 +17,7 @@ class Payment {
     this.createdAt,
     required this.clientId,
     this.projectId,
+    this.sellifyNegocioId,
     this.label,
     this.amount = 0,
     this.status = 'pendiente',
@@ -27,6 +29,7 @@ class Payment {
         createdAt: j['created_at'] != null ? DateTime.tryParse(j['created_at'] as String) : null,
         clientId: j['client_id'] as int,
         projectId: j['project_id'] as int?,
+        sellifyNegocioId: j['sellify_negocio_id'] as int?,
         label: j['label'] as String?,
         amount: (j['amount'] as num?)?.toDouble() ?? 0,
         status: j['status'] as String? ?? 'pendiente',

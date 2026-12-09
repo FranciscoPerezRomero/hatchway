@@ -12,9 +12,12 @@ import '../screens/project_detail_screen.dart';
 import '../screens/quote_detail_screen.dart';
 import '../screens/quotes_screen.dart';
 import '../screens/reports_screen.dart';
+import '../screens/sello_detail_screen.dart';
+import '../screens/sello_wizard_screen.dart';
+import '../screens/sellos_screen.dart';
 import 'sidebar_nav.dart';
 
-enum AppSection { proyectos, blog, cotizaciones, clientes, reportes }
+enum AppSection { proyectos, blog, cotizaciones, clientes, sellos, reportes }
 
 /// Shell persistente: el sidebar nunca se desmonta al navegar — solo el
 /// panel derecho cambia entre secciones (Proyectos/Blog/Cotizaciones) y,
@@ -40,6 +43,9 @@ class _AppShellState extends State<AppShell> {
 
   bool _showingClientDetail = false;
   Client? _detailClient;
+
+  bool _showingSelloWizard = false;
+  String? _detailSelloSlug;
 
   void _changeSection(AppSection section) {
     setState(() => _section = section);
@@ -101,6 +107,25 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  void _abrirNuevoNegocio() {
+    setState(() => _showingSelloWizard = true);
+  }
+
+  void _cerrarWizardSello() {
+    setState(() => _showingSelloWizard = false);
+  }
+
+  void _abrirSelloDetail(String slug) {
+    setState(() {
+      _showingSelloWizard = false;
+      _detailSelloSlug = slug;
+    });
+  }
+
+  void _cerrarSelloDetail() {
+    setState(() => _detailSelloSlug = null);
+  }
+
   /// Desde la pestaña Cliente de un proyecto — salta a la sección Clientes
   /// con la ficha de ese cliente ya abierta.
   void _jumpToClient(Client client) {
@@ -139,11 +164,29 @@ class _AppShellState extends State<AppShell> {
             : QuotesScreen(onOpenQuote: _openQuoteDetail);
       case AppSection.clientes:
         return _showingClientDetail
-            ? ClientDetailScreen(initial: _detailClient, onBack: _closeClientDetail, onOpenProject: _openProjectDetailFromClient)
+            ? ClientDetailScreen(initial: _detailClient, onBack: _closeClientDetail, onOpenProject: _openProjectDetailFromClient, onOpenSello: _jumpToSello)
             : ClientsScreen(onOpenClient: _openClientDetail);
+      case AppSection.sellos:
+        if (_detailSelloSlug != null) {
+          return SelloDetailScreen(slug: _detailSelloSlug!, onBack: _cerrarSelloDetail);
+        }
+        if (_showingSelloWizard) {
+          return SelloWizardScreen(onBack: _cerrarWizardSello, onFinish: (negocio) => _abrirSelloDetail(negocio.slug));
+        }
+        return SellosScreen(onOpenNegocio: (n) => _abrirSelloDetail(n!.slug), onNuevoNegocio: _abrirNuevoNegocio);
       case AppSection.reportes:
         return const ReportsScreen();
     }
+  }
+
+  /// Desde la sección "Sellos" en la ficha de un cliente — salta a la
+  /// sección Sellos con la ficha de ese negocio ya abierta.
+  void _jumpToSello(String slug) {
+    setState(() {
+      _section = AppSection.sellos;
+      _showingSelloWizard = false;
+      _detailSelloSlug = slug;
+    });
   }
 
   /// Desde "Proyectos vinculados" en la ficha de un cliente — salta a la

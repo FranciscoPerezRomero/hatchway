@@ -18,6 +18,7 @@ class SellifyNegocioCreate(BaseModel):
     client_id: Optional[int] = None
     nuevo_cliente: Optional[ClientCreate] = None
     precio_mensual: float
+    email_dueno: Optional[str] = None
 
 
 class SellifyNegocioVincular(BaseModel):
@@ -35,6 +36,7 @@ class SellifyNegocioPatch(BaseModel):
     precio_mensual: Optional[float] = None
     notas: Optional[str] = None
     client_id: Optional[int] = None
+    email_dueno: Optional[str] = None
 
 
 class SellifyPagoCreate(BaseModel):
@@ -52,6 +54,19 @@ class SellifyUsuarioCreate(BaseModel):
 
 class SellifyResetPassword(BaseModel):
     email: str
+    password: Optional[str] = None
+
+
+class SellifyUsuarioEmail(BaseModel):
+    email: str
+
+
+class SellifyUsuarioResponse(BaseModel):
+    email: str
+    rol: str
+    activo: bool
+    debe_cambiar_password: bool
+    created_at: datetime
 
 
 class SellifyPaymentResponse(BaseModel):

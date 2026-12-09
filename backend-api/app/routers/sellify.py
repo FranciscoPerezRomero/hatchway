@@ -19,6 +19,8 @@ from app.schemas.sellify import (
     SellifyPagoCreate,
     SellifyResetPassword,
     SellifyUsuarioCreate,
+    SellifyUsuarioEmail,
+    SellifyUsuarioResponse,
 )
 from app.services.sellify import SellifyClient, SellifyError, get_sellify_client
 
@@ -64,9 +66,11 @@ def _etiqueta_pago(fecha: date) -> str:
     return f"Sellito – {_MESES[fecha.month - 1]} {fecha.year}"
 
 
-def _sellify_fields(body) -> dict:
-    """Separa lo que se reenvía a Sellify de los campos locales de Hatchway."""
-    local_keys = {"client_id", "nuevo_cliente", "precio_mensual", "notas"}
+def _sellify_fields(body, *, extra_exclude: frozenset[str] = frozenset()) -> dict:
+    """Separa lo que se reenvía a Sellify de los campos locales de Hatchway.
+    `email_dueno` se reenvía en la creación (Sellify lo requiere), pero no en
+    el PATCH (Sellify no lo acepta ahí) — ver `actualizar_negocio`."""
+    local_keys = {"client_id", "nuevo_cliente", "precio_mensual", "notas"} | extra_exclude
     return body.model_dump(exclude=local_keys, exclude_none=True)
 
 
@@ -84,6 +88,7 @@ def _merge(remoto: dict, local: SellifyNegocio, db: Session) -> dict:
         "client": ClientResponse.model_validate(client).model_dump(mode="json"),
         "precio_mensual": float(local.precio_mensual),
         "notas": local.notas,
+        "email_dueno": local.email_dueno,
     }
 
 
@@ -151,6 +156,12 @@ def crear_negocio(
     else:
         raise HTTPException(status_code=422, detail="Se requiere client_id o nuevo_cliente")
 
+    # Se calcula ya (client.id/created_at ya están poblados tras el flush,
+    # sin necesitar un refresh de DB) para que la respuesta con las
+    # credenciales nunca dependa de que el guardado local más abajo tenga
+    # éxito — esa contraseña temporal no se puede volver a leer si se pierde.
+    client_data = ClientResponse.model_validate(client).model_dump(mode="json")
+
     try:
         resultado = sellify.crear_negocio(_sellify_fields(body))
     except SellifyError as e:
@@ -158,7 +169,7 @@ def crear_negocio(
         raise HTTPException(status_code=e.status_code, detail=e.detail)
 
     negocio_remoto = resultado["negocio"]
-    local = SellifyNegocio(client_id=client.id, slug=negocio_remoto["slug"], precio_mensual=body.precio_mensual)
+    local = SellifyNegocio(client_id=client.id, slug=negocio_remoto["slug"], precio_mensual=body.precio_mensual, email_dueno=body.email_dueno)
     db.add(local)
     try:
         db.commit()
@@ -170,9 +181,8 @@ def crear_negocio(
         db.rollback()
         logger.error("Negocio '%s' creado en Sellify pero falló el guardado local", negocio_remoto["slug"], exc_info=True)
 
-    db.refresh(client)
     return {
-        "negocio": {**negocio_remoto, "client": ClientResponse.model_validate(client).model_dump(mode="json"), "precio_mensual": body.precio_mensual, "notas": None},
+        "negocio": {**negocio_remoto, "client": client_data, "precio_mensual": body.precio_mensual, "notas": None, "email_dueno": body.email_dueno},
         "dueno": resultado["dueno"],
     }
 
@@ -211,7 +221,7 @@ def actualizar_negocio(
 ):
     local = _get_local_negocio(db, slug)
 
-    sellify_fields = _sellify_fields(body)
+    sellify_fields = _sellify_fields(body, extra_exclude=frozenset({"email_dueno"}))
     remoto = None
     if sellify_fields:
         try:
@@ -223,6 +233,8 @@ def actualizar_negocio(
         local.precio_mensual = body.precio_mensual
     if body.notas is not None:
         local.notas = body.notas
+    if body.email_dueno is not None:
+        local.email_dueno = body.email_dueno
     if body.client_id is not None:
         if db.query(Client).filter(Client.id == body.client_id).first() is None:
             raise HTTPException(status_code=404, detail="Client not found")
@@ -328,7 +340,34 @@ def crear_usuario(slug: str, body: SellifyUsuarioCreate, db: Session = Depends(g
 def resetear_password(slug: str, body: SellifyResetPassword, db: Session = Depends(get_db), sellify: SellifyClient = Depends(get_sellify_client)):
     _get_local_negocio(db, slug)
     try:
-        return sellify.resetear_password(slug, body.model_dump())
+        return sellify.resetear_password(slug, body.model_dump(exclude_none=True))
+    except SellifyError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+
+
+@router.get("/negocios/{slug}/usuarios", response_model=list[SellifyUsuarioResponse])
+def listar_usuarios(slug: str, db: Session = Depends(get_db), sellify: SellifyClient = Depends(get_sellify_client)):
+    _get_local_negocio(db, slug)
+    try:
+        return sellify.listar_usuarios(slug)
+    except SellifyError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+
+
+@router.post("/negocios/{slug}/usuarios/desactivar", response_model=SellifyUsuarioResponse)
+def desactivar_usuario(slug: str, body: SellifyUsuarioEmail, db: Session = Depends(get_db), sellify: SellifyClient = Depends(get_sellify_client)):
+    _get_local_negocio(db, slug)
+    try:
+        return sellify.desactivar_usuario(slug, body.email)
+    except SellifyError as e:
+        raise HTTPException(status_code=e.status_code, detail=e.detail)
+
+
+@router.post("/negocios/{slug}/usuarios/activar", response_model=SellifyUsuarioResponse)
+def activar_usuario(slug: str, body: SellifyUsuarioEmail, db: Session = Depends(get_db), sellify: SellifyClient = Depends(get_sellify_client)):
+    _get_local_negocio(db, slug)
+    try:
+        return sellify.activar_usuario(slug, body.email)
     except SellifyError as e:
         raise HTTPException(status_code=e.status_code, detail=e.detail)
 

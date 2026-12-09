@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 
-VER="1.6.0"
+VER="1.9.2"
 STAGE="/root/pkgstage"
 BUNDLE_SRC="/root/work/desktop-app-flutter/build/linux/x64/release/bundle"
 ICON_SRC="/root/work/desktop-app-flutter/installer/hatchway_icon.png"

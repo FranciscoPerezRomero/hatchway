@@ -6,6 +6,7 @@ from typing import Optional, Literal
 class PaymentBase(BaseModel):
     client_id: int
     project_id: Optional[int] = None
+    sellify_negocio_id: Optional[int] = None
     label: Optional[str] = None
     amount: float
     status: Literal["pagado", "pendiente"] = "pendiente"

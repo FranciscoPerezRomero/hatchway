@@ -2,22 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/client.dart';
 import '../models/project.dart';
+import '../models/sellify_negocio.dart';
 import '../state/client_store.dart';
 import '../state/payment_store.dart';
 import '../state/project_store.dart';
+import '../state/sellify_store.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import '../widgets/project_form/payments_table.dart';
 
-/// Ficha de cliente: datos de contacto, proyectos vinculados (solo lectura)
-/// y pagos (persistencia inmediata, ver PaymentsTable).
+/// Ficha de cliente: datos de contacto, proyectos vinculados (solo lectura),
+/// negocios de Sellos (Sellito) y pagos (persistencia inmediata, ver
+/// PaymentsTable).
 class ClientDetailScreen extends StatefulWidget {
   final Client? initial;
   final VoidCallback onBack;
   final ValueChanged<Project> onOpenProject;
+  final ValueChanged<String> onOpenSello;
 
-  const ClientDetailScreen({super.key, this.initial, required this.onBack, required this.onOpenProject});
+  const ClientDetailScreen({super.key, this.initial, required this.onBack, required this.onOpenProject, required this.onOpenSello});
 
   @override
   State<ClientDetailScreen> createState() => _ClientDetailScreenState();
@@ -35,7 +39,10 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => context.read<PaymentStore>().fetchPayments());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<PaymentStore>().fetchPayments();
+      context.read<SellifyStore>().fetchNegocios();
+    });
   }
 
   @override
@@ -176,6 +183,7 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
     }
     final clientId = widget.initial!.id!;
     final projects = context.watch<ProjectStore>().projects.where((p) => p.clientId == clientId).toList();
+    final sellos = context.watch<SellifyStore>().negocios.where((n) => n.client.id == clientId).toList();
     final payments = context.watch<PaymentStore>().forClient(clientId);
     final paid = payments.where((p) => p.status == 'pagado').fold(0.0, (sum, p) => sum + p.amount);
     final pending = payments.where((p) => p.status == 'pendiente').fold(0.0, (sum, p) => sum + p.amount);
@@ -195,6 +203,27 @@ class _ClientDetailScreenState extends State<ClientDetailScreen> {
                         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.borderDim, width: 1))),
                         child: Row(children: [
                           Expanded(child: Text(p.title, style: AppTypography.sans(fontSize: 13, fontWeight: FontWeight.w600))),
+                          const Icon(Icons.arrow_forward, size: 14, color: AppColors.textMuted),
+                        ]),
+                      ),
+                    ),
+                ],
+              )),
+        _section('SELLOS', sellos.isEmpty
+            ? Text('// sin_negocios_de_sellos()', style: AppTypography.mono(fontSize: 12, color: AppColors.textMuted))
+            : Column(
+                children: [
+                  for (final n in sellos)
+                    InkWell(
+                      onTap: () => widget.onOpenSello(n.slug),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.borderDim, width: 1))),
+                        child: Row(children: [
+                          Expanded(child: Text(n.nombre, style: AppTypography.sans(fontSize: 13, fontWeight: FontWeight.w600))),
+                          Text(n.estado.label, style: AppTypography.mono(fontSize: 10, color: AppColors.sellifyEstadoColors(n.estado.label).$2)),
+                          const SizedBox(width: AppSpacing.sm),
                           const Icon(Icons.arrow_forward, size: 14, color: AppColors.textMuted),
                         ]),
                       ),

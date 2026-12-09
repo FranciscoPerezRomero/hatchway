@@ -85,6 +85,15 @@ class SellifyClient:
     def resetear_password(self, slug: str, data: dict) -> dict:
         return self._request("POST", f"/negocios/{slug}/usuarios/reset-password", json=data)
 
+    def listar_usuarios(self, slug: str) -> list[dict]:
+        return self._request("GET", f"/negocios/{slug}/usuarios")
+
+    def desactivar_usuario(self, slug: str, email: str) -> dict:
+        return self._request("POST", f"/negocios/{slug}/usuarios/desactivar", json={"email": email})
+
+    def activar_usuario(self, slug: str, email: str) -> dict:
+        return self._request("POST", f"/negocios/{slug}/usuarios/activar", json={"email": email})
+
     def emitir_certificado(self, slug: str) -> dict:
         return self._request("POST", f"/negocios/{slug}/certificado")
 
