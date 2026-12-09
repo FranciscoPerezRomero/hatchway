@@ -3,7 +3,10 @@ Corre esto EN EL VPS, parado en /var/www/hatchway-api, con el venv activado:
     cd /var/www/hatchway-api && .venv/bin/python deploy/diagnostico_recursion.py
 No modifica nada — solo prueba, en orden, SQL crudo, el ORM y alembic.
 """
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 print("Python:", sys.version)
 
